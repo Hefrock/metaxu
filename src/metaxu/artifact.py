@@ -18,7 +18,7 @@ from typing import Any
 from .events import Event, utcnow
 from .provenance import ProvenanceRecord, content_hash
 
-ARTIFACT_SCHEMA_VERSION = "2026.9.10"
+ARTIFACT_SCHEMA_VERSION = "2026.12.8"
 
 # Schema versions that are mutually compatible for merge/replay purposes:
 # every change between the versions within one set has been additive only
@@ -32,7 +32,7 @@ ARTIFACT_SCHEMA_VERSION = "2026.9.10"
 # here — see docs/adr/0003-calendar-versioning.md for the rationale and
 # why compatibility no longer parses a "major version" out of the string.
 SCHEMA_COMPATIBILITY: tuple[frozenset[str], ...] = (
-    frozenset({"0.1.0", "0.2.0", "0.3.0", "2026.9.10"}),
+    frozenset({"0.1.0", "0.2.0", "0.3.0", "2026.9.10", "2026.12.8"}),
 )
 
 

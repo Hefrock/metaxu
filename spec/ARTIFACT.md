@@ -1,6 +1,6 @@
 # Assurance Artifact Specification
 
-**Version:** 2026.9.10 (draft)
+**Version:** 2026.12.8 (draft)
 **Schema:** [`src/metaxu/spec/assurance-artifact.schema.json`](../src/metaxu/spec/assurance-artifact.schema.json)
 
 ## Purpose

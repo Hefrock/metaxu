@@ -16,6 +16,8 @@ produced under); all three predate the move to calendar versioning.
 
 ## [Unreleased]
 
+## [2026.12.8]
+
 ### Security
 - **OpenTelemetry export leaked PHI by default** (affects 0.3.0 and
   2026.9.10). Tool arguments, tool error text, safety-finding messages
@@ -44,6 +46,8 @@ workflows can change from pass to fail.
 ### Added
 - Policy `time_path`: measure `within_hours` against the data's own timestamp.
   Without it, `within_hours` measures when the check ran.
+
+## [2026.9.10]
 
 ### Changed
 - **Versioning scheme: semver → CalVer (`YYYY.M.D`).** The package

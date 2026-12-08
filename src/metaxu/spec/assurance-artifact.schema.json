@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://metaxu.dev/spec/assurance-artifact/2026.9.10/schema.json",
+  "$id": "https://metaxu.dev/spec/assurance-artifact/2026.12.8/schema.json",
   "title": "Metaxu Assurance Artifact",
   "description": "Machine-readable assurance record for one AI-mediated clinical interaction. See spec/ARTIFACT.md for the prose specification.",
   "type": "object",
