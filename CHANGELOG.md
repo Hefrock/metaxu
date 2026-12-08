@@ -16,6 +16,16 @@ produced under); all three predate the move to calendar versioning.
 
 ## [Unreleased]
 
+### Security
+- **OpenTelemetry export leaked PHI by default** (affects 0.3.0 and
+  2026.9.10). Tool arguments, tool error text, safety-finding messages
+  (which quote claim text), resource ids/URIs, source URL paths and clinical
+  codes were exported without `capture_content=True`. All are now omitted
+  unless opted in. Dashboards reading `metaxu.tool.arguments`,
+  `metaxu.safety.message`, `metaxu.coding.system`/`code`, full resource
+  references or error strings need `capture_content=True`. If you exported
+  real data, check what your observability backend retained.
+
 ### Changed
 - **Versioning scheme: semver → CalVer (`YYYY.M.D`).** The package
   version, `ARTIFACT_SCHEMA_VERSION`, and git tags all move from

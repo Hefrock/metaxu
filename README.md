@@ -179,10 +179,13 @@ integrity hash — so an assurance regression trips the same alerting a
 latency spike would. Attributes use OpenTelemetry's `gen_ai.*` conventions
 where they fit and a `metaxu.*` namespace otherwise.
 
-**PHI note:** question, answer, and claim *text* are omitted by default —
-observability backends are a different trust boundary than the artifact
-store. Pass `capture_content=True` (or `--capture-content`) only when the
-destination is authorized for PHI.
+**PHI note:** observability backends are a different trust boundary than the
+artifact store, so question, answer and claim text, tool arguments, error
+text, safety messages, resource ids and clinical codes are omitted by default,
+and source URLs are reduced to scheme and host. Pass `capture_content=True`
+(or `--capture-content`) only when the destination is authorized for PHI.
+Tool, policy and model names, the interaction id and the source host are
+always exported, so don't put patient data in them.
 
 The exporter is the first of the adapter roadmap in
 [ADR 0002](docs/adr/0002-adapter-strategy.md); the core stays stdlib-only,

@@ -60,8 +60,12 @@ def test_root_span_and_children():
     assert root.attributes["metaxu.interaction_id"].startswith("ixn-")
     tool = next(s for s in spans if s.attributes.get("gen_ai.tool.name") == "get_labs")
     assert tool.attributes["metaxu.tool.duration_ms"] == 12.5
+    assert "metaxu.tool.arguments" not in tool.attributes
+    assert any(s.name == "retrieve Observation" for s in spans)
+    captured = export(rich_artifact(), capture_content=True)
+    tool = next(s for s in captured if s.attributes.get("gen_ai.tool.name") == "get_labs")
     assert json.loads(tool.attributes["metaxu.tool.arguments"]) == {"patient": "p1"}
-    assert any(s.name == "retrieve Observation/obs-1" for s in spans)
+    assert any(s.name == "retrieve Observation/obs-1" for s in captured)
 
 
 def test_trust_dimensions_are_attributes():
@@ -109,7 +113,7 @@ def test_tool_error_marks_child_span():
     spans = export(s.artifact)
     tool = next(s for s in spans if s.attributes.get("gen_ai.tool.name") == "broken")
     assert tool.status.status_code is StatusCode.ERROR
-    assert "ConnectionError" in tool.attributes["metaxu.tool.error"]
+    assert tool.attributes["metaxu.tool.error"] == "tool error"
 
 
 def test_malformed_coding_flagged_in_event():
@@ -145,3 +149,32 @@ def test_default_console_tracer_does_not_crash():
     from metaxu.adapters.otel import export_artifact as ea
 
     ea(rich_artifact())  # no exception == pass
+
+
+def test_default_export_carries_no_caller_supplied_content():
+    """Plant a marker in every free-text/identifier field and scan the whole
+    serialized export, so a newly added attribute can't leak unnoticed."""
+    marker = "PHICANARY"
+    with AssuranceSession(question=f"{marker}-question") as s:
+        prov = s.record_retrieval(
+            ProvenanceRecord.for_resource(
+                source_system=f"https://user:{marker}@fhir.example.org/{marker}?mrn={marker}",
+                resource_type="Observation",
+                resource_id=f"{marker}-id",
+                content={"v": marker},
+            )
+        )
+        s.record_coding(f"{marker}-system", f"{marker}-code", marker, provenance=prov)
+        s.record_tool_call(
+            "get_labs", {"mrn": f"{marker}-arg"}, result=marker, error=f"no patient {marker}"
+        )
+        s.record_claim(f"{marker}-claim")  # unsupported -> finding quotes the text
+        s.record_missing_data(marker, marker)
+        s.record_note(marker)
+        s.set_answer(f"{marker}-answer")
+
+    def dump(spans):
+        return "".join(span.to_json() for span in spans)
+
+    assert marker not in dump(export(s.artifact))
+    assert marker in dump(export(s.artifact, capture_content=True))
