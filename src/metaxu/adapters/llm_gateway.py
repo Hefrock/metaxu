@@ -133,6 +133,7 @@ def _reconstruct_tool_history(messages: list[Any]) -> list[dict[str, Any]]:
             {
                 "name": intent["name"],
                 "arguments": intent["arguments"],
+                "executed": outcome is not None,
                 "result": outcome["content"] if outcome else None,
                 "error": (
                     f"tool error: {outcome['content']}"
@@ -203,6 +204,7 @@ def record_exchange(
             arguments=call["arguments"],
             result=call["result"],
             error=call["error"],
+            executed=call["executed"],
             tags=tag_map.get(call["name"], []),
         )
 
@@ -221,6 +223,7 @@ def record_exchange(
                 name=name,
                 arguments=_get(block, "input") or {},
                 tags=tag_map.get(name, []),
+                executed=False,
             )
         # thinking / redacted_thinking blocks: internal reasoning, not
         # recorded as structured artifact content.

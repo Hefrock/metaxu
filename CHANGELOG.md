@@ -26,6 +26,25 @@ produced under); all three predate the move to calendar versioning.
   references or error strings need `capture_content=True`. If you exported
   real data, check what your observability backend retained.
 
+### Fixed
+Checks that could report success they hadn't earned. Verdicts on existing
+workflows can change from pass to fail.
+- A tool call the model proposed but nobody ran no longer satisfies a policy
+  (marked `payload.pending`).
+- CDS Hooks: policy triggers now see card `detail` and suggestion labels, so
+  the recorded answer text changes (`diff`/`drift` against older artifacts
+  will show it).
+- CDS Hooks: an `OperationOutcome` in prefetch is recorded as missing data.
+- A `missing_data` entry no longer satisfies the requirement it names.
+- A claim counts as supported only if it reaches retrieved data.
+- MCP proxy: a server request reusing a pending id no longer hides the result.
+- A serialized artifact with no `artifact_hash` now fails verification. The
+  hash is still unkeyed: anyone can edit and recompute it.
+
+### Added
+- Policy `time_path`: measure `within_hours` against the data's own timestamp.
+  Without it, `within_hours` measures when the check ran.
+
 ### Changed
 - **Versioning scheme: semver → CalVer (`YYYY.M.D`).** The package
   version, `ARTIFACT_SCHEMA_VERSION`, and git tags all move from

@@ -301,8 +301,9 @@ Policies are declarative data, shareable across institutions:
 A requirement is a plain string ("this check occurred") or an object with
 conditions: `where` evaluates a dotted path into the matching event's
 payload (`eq`/`ne`/`gt`/`gte`/`lt`/`lte`/`in`), and `within_hours`
-requires the check to be no older than N hours *at the time the answer
-was given* — "used the newest labs", not just "used some labs". Results
+requires the check to have run no more than N hours *before the answer was
+given*; add `time_path` to measure the age of the data itself — "used the
+newest labs", not just "used some labs". Results
 distinguish four outcomes per requirement: `satisfied`, `missing` (never
 attempted), `errored` (attempted, every attempt failed), and `unmet`
 (performed, but the value or timing failed the condition) — a platelet

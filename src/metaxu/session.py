@@ -120,22 +120,24 @@ class AssuranceSession:
         error: str | None = None,
         duration_ms: float | None = None,
         version: str | None = None,
+        executed: bool = True,
     ) -> Event:
-        """Record one tool/function/MCP invocation."""
+        """Record one tool/function/MCP invocation.
+
+        ``executed=False`` marks a call that was proposed but has no observed
+        result; it stays in the trace and never satisfies a policy."""
         if version is not None:
             self.reproducibility["tool_versions"][name] = version
+        payload = {
+            "arguments": arguments,
+            "result_summary": _summarize(result),
+            "error": error,
+            "duration_ms": duration_ms,
+        }
+        if not executed:
+            payload["pending"] = True
         return self._record(
-            Event(
-                type=EventType.TOOL_INVOCATION,
-                name=name,
-                tags=tags or [],
-                payload={
-                    "arguments": arguments,
-                    "result_summary": _summarize(result),
-                    "error": error,
-                    "duration_ms": duration_ms,
-                },
-            )
+            Event(type=EventType.TOOL_INVOCATION, name=name, tags=tags or [], payload=payload)
         )
 
     def record_retrieval(

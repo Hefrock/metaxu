@@ -130,7 +130,9 @@ class AssuranceArtifact:
             id=data["id"],
             created_at=data["created_at"],
             schema_version=data.get("schema_version", ARTIFACT_SCHEMA_VERSION),
-            stored_hash=data.get("artifact_hash"),
+            # "" (not None) when the hash is absent: a serialized artifact
+            # without one is unverifiable, so verify_integrity must fail.
+            stored_hash=data.get("artifact_hash", ""),
         )
 
     @classmethod

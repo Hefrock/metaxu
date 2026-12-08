@@ -15,7 +15,7 @@ from typing import Any
 
 from .events import Event, EventType
 from .provenance import ProvenanceRecord
-from .safety import SafetyFinding
+from .safety import SafetyFinding, grounded_claim_ids
 
 
 @dataclass
@@ -88,11 +88,7 @@ class TrustEngine:
                 rationale="No claims were recorded, so nothing can be traced.",
                 inputs={"claims": 0, "supported_claims": 0},
             )
-        supported_ids = {
-            link.payload.get("claim_id")
-            for link in events
-            if link.type == EventType.EVIDENCE_LINK
-        }
+        supported_ids = grounded_claim_ids(events)
         supported = sum(1 for c in claims if c.id in supported_ids)
         return TrustDimension(
             score=supported / len(claims),

@@ -54,12 +54,36 @@ class SafetyFinding:
 SafetyCheck = Callable[[SafetyContext], list[SafetyFinding]]
 
 
-def check_unsupported_claims(ctx: SafetyContext) -> list[SafetyFinding]:
-    """Every CLAIM event must be referenced by at least one EVIDENCE_LINK."""
-    supported = {
-        link.payload.get("claim_id")
-        for link in ctx.events_of(EventType.EVIDENCE_LINK)
+def grounded_claim_ids(events: list[Event]) -> set[str]:
+    """Claims that reach retrieved data, directly or through other claims.
+
+    Links to unknown provenance ids, empty or circular links, and
+    ``contradicts`` links support nothing.
+    """
+    retrieved = {
+        e.payload.get("provenance_id") for e in events if e.type == EventType.RETRIEVAL
     }
+    links = [
+        e.payload
+        for e in events
+        if e.type == EventType.EVIDENCE_LINK and e.payload.get("relation") != "contradicts"
+    ]
+    grounded: set[str] = set()
+    while True:
+        new = {
+            link.get("claim_id")
+            for link in links
+            if retrieved.intersection(link.get("provenance_ids", []))
+            or grounded.intersection(link.get("claim_ids", []))
+        } - grounded
+        if not new:
+            return grounded
+        grounded |= new
+
+
+def check_unsupported_claims(ctx: SafetyContext) -> list[SafetyFinding]:
+    """Every CLAIM event must be grounded in retrieved data."""
+    supported = grounded_claim_ids(ctx.events)
     findings = []
     for claim in ctx.events_of(EventType.CLAIM):
         if claim.id not in supported:

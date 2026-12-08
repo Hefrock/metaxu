@@ -134,7 +134,9 @@ class MCPProxy:
 
     def _server_message(self, msg: dict[str, Any]) -> None:
         msg_id = msg.get("id")
-        if msg_id is None or msg_id not in self._pending:
+        # Server-initiated requests have their own id space and carry a
+        # method; only responses may settle a pending client call.
+        if "method" in msg or msg_id is None or msg_id not in self._pending:
             return
         call = self._pending.pop(msg_id)
         if call["kind"] == "initialize":

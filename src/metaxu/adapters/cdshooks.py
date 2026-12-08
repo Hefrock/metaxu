@@ -124,6 +124,10 @@ def begin_hook(
     for key, value in (request.get("prefetch") or {}).items():
         tags = [key, "patient_record_access", *tag_map.get(key, [])]
         for resource in _iter_resources(value):
+            if resource["resourceType"] == "OperationOutcome":
+                # The server reporting a problem is not the data requested.
+                session.record_missing_data(key, "prefetch returned OperationOutcome")
+                continue
             record = ProvenanceRecord.for_resource(
                 source_system=fhir_server,
                 resource_type=resource.get("resourceType", "Resource"),
@@ -149,6 +153,13 @@ def begin_hook(
     return session
 
 
+def _card_text(card: dict[str, Any]) -> str:
+    """Everything a card recommends, so policy triggers can see it."""
+    parts = [card.get("summary", ""), card.get("detail", "")]
+    parts += [s.get("label", "") for s in card.get("suggestions") or []]
+    return f"[{card.get('indicator', 'info')}] " + " | ".join(p for p in parts if p)
+
+
 def finish_hook(
     session: AssuranceSession,
     cards: list[dict[str, Any]],
@@ -164,12 +175,7 @@ def finish_hook(
     appended when the artifact has critical findings or failed policies.
     """
     session.metadata["dev.metaxu/cards"] = cards
-    answer = (
-        "; ".join(
-            f"[{c.get('indicator', 'info')}] {c.get('summary', '')}" for c in cards
-        )
-        or "(no cards returned)"
-    )
+    answer = "; ".join(map(_card_text, cards)) or "(no cards returned)"
     session.set_answer(answer)
     artifact = session.finalize()
 
