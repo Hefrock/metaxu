@@ -22,8 +22,10 @@ A policy is satisfied by *observed events*. A requirement is either:
   ``where`` evaluates a dotted path into the event payload against
   operators ``eq``/``ne``/``gt``/``gte``/``lt``/``lte``/``in``.
   ``within_hours`` requires the event to be no older than N hours at the
-  time the answer was given ("used the *newest* labs, not just *some*
-  labs").
+  time the answer was given. By default that is when the check was
+  *performed*, not how old the data is. To require recent data, add
+  ``time_path`` (e.g. ``result_summary.effectiveDateTime``); a missing or
+  unparseable value leaves the requirement unmet.
 
 Each requirement lands in exactly one bucket of the result: ``satisfied``,
 ``missing`` (never attempted), ``errored`` (attempted, but every attempt
@@ -90,6 +92,7 @@ class Requirement:
     check: str
     where: dict[str, Any] | None = None
     within_hours: float | None = None
+    time_path: str | None = None
 
     @classmethod
     def parse(cls, raw: Any) -> "Requirement":
@@ -99,6 +102,7 @@ class Requirement:
             check=raw["check"],
             where=raw.get("where"),
             within_hours=raw.get("within_hours"),
+            time_path=raw.get("time_path"),
         )
 
     def matches_event(self, event: Event) -> bool:
@@ -108,7 +112,10 @@ class Requirement:
         if self.where is not None and not _evaluate_where(self.where, event.payload):
             return False
         if self.within_hours is not None:
-            event_time = _parse_time(event.timestamp)
+            stamp = (
+                _lookup(event.payload, self.time_path) if self.time_path else event.timestamp
+            )
+            event_time = _parse_time(stamp)
             if event_time is None or reference_time is None:
                 return False  # unverifiable timing is treated as stale
             age_hours = (reference_time - event_time).total_seconds() / 3600.0
@@ -170,7 +177,12 @@ class Policy:
             # An event that recorded an error is an attempt, not a check:
             # it must never satisfy a requirement.
             ok_events = [
-                e for e in events if req.matches_event(e) and not e.payload.get("error")
+                e
+                for e in events
+                if req.matches_event(e)
+                and e.type != EventType.MISSING_DATA
+                and not e.payload.get("error")
+                and not e.payload.get("pending")
             ]
             if any(req.conditions_met(e, reference_time) for e in ok_events):
                 satisfied.append(req.check)

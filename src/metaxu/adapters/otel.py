@@ -23,11 +23,14 @@ Attributes use the OpenTelemetry ``gen_ai.*`` semantic conventions where
 they fit (model, tool name, operation) and a ``metaxu.*`` namespace for the
 assurance-specific ones.
 
-**PHI:** question and answer *text* is omitted by default — artifacts may
-carry PHI, and observability backends are a different trust boundary than
-the artifact store. Pass ``capture_content=True`` only when the destination
-is authorized for PHI. Without it, spans carry presence flags and lengths,
-never the clinical text.
+**PHI:** artifacts may carry PHI, and observability backends are a different
+trust boundary than the artifact store. By default no question, answer or
+claim text, tool arguments, error text, safety-finding messages, resource
+ids, or clinical codes are exported, and a source-system URL is reduced to
+scheme and host. Pass ``capture_content=True`` only when the destination is
+authorized for PHI. Names chosen by the integrator (tool, policy, check,
+model, prompt version, interaction id, source-system host) are always
+exported, so they must not embed patient data.
 
 Requires the optional dependency: ``pip install metaxu[otel]``.
 """
@@ -37,6 +40,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from ..artifact import AssuranceArtifact
 from ..events import EventType
@@ -66,6 +70,18 @@ def _epoch_ns(iso: str | None) -> int | None:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return int(dt.timestamp() * 1_000_000_000)
+
+
+def _safe_source(source: str) -> str:
+    """Drop credentials, path and query from a source-system URL."""
+    if "://" not in source:
+        return source
+    try:
+        parts = urlsplit(source)
+    except ValueError:
+        return ""
+    host = parts.netloc.rsplit("@", 1)[-1]
+    return f"{parts.scheme}://{host}"
 
 
 def build_tracer(exporter: Any, service_name: str = "metaxu") -> "Tracer":
@@ -161,10 +177,7 @@ def export_artifact(
         attributes=_root_attributes(artifact, capture_content),
     )
 
-    # Map provenance id -> resource reference for tool/retrieval spans.
-    prov_ref = {
-        p.id: f"{p.resource_type}/{p.resource_id}" for p in artifact.provenance
-    }
+    resource_types = {p.id: p.resource_type for p in artifact.provenance}
     span_by_event: dict[str, Any] = {}
 
     try:
@@ -178,25 +191,28 @@ def export_artifact(
                 child_start = ts
                 if ts is not None and isinstance(duration, (int, float)):
                     child_start = ts - int(duration * 1_000_000)
+                attributes = {
+                    "gen_ai.tool.name": event.name,
+                    "gen_ai.operation.name": "execute_tool",
+                    "metaxu.tool.duration_ms": float(duration)
+                    if isinstance(duration, (int, float))
+                    else 0.0,
+                }
+                if capture_content:
+                    attributes["metaxu.tool.arguments"] = json.dumps(
+                        payload.get("arguments", {}), default=str
+                    )
                 span = tracer.start_span(
                     event.name,
                     context=parent_ctx,
                     kind=SpanKind.CLIENT,
                     start_time=child_start,
-                    attributes={
-                        "gen_ai.tool.name": event.name,
-                        "gen_ai.operation.name": "execute_tool",
-                        "metaxu.tool.arguments": json.dumps(
-                            payload.get("arguments", {}), default=str
-                        ),
-                        "metaxu.tool.duration_ms": float(duration)
-                        if isinstance(duration, (int, float))
-                        else 0.0,
-                    },
+                    attributes=attributes,
                 )
                 if payload.get("error"):
-                    span.set_status(Status(StatusCode.ERROR, str(payload["error"])))
-                    span.set_attribute("metaxu.tool.error", str(payload["error"]))
+                    error = str(payload["error"]) if capture_content else "tool error"
+                    span.set_status(Status(StatusCode.ERROR, error))
+                    span.set_attribute("metaxu.tool.error", error)
                 span_by_event[event.id] = span
                 span.end(end_time=ts)
 
@@ -206,14 +222,19 @@ def export_artifact(
                 ctx = parent_ctx
                 if event.parent_id in span_by_event:
                     ctx = trace_api.set_span_in_context(span_by_event[event.parent_id])
+                source = str(payload.get("source_system", ""))
+                resource = event.name
+                if not capture_content:
+                    source = _safe_source(source)
+                    resource = resource_types.get(payload.get("provenance_id"), "resource")
                 span = tracer.start_span(
-                    f"retrieve {event.name}",
+                    f"retrieve {resource}",
                     context=ctx,
                     kind=SpanKind.CLIENT,
                     start_time=ts,
                     attributes={
-                        "metaxu.resource": event.name,
-                        "metaxu.source_system": str(payload.get("source_system", "")),
+                        "metaxu.resource": resource,
+                        "metaxu.source_system": source,
                         "metaxu.provenance_id": str(payload.get("provenance_id", "")),
                     },
                 )
@@ -246,14 +267,16 @@ def export_artifact(
 
             elif event.type == EventType.SAFETY_CHECK:
                 p = event.payload or {}
+                finding = {
+                    "metaxu.safety.check": p.get("check", ""),
+                    "metaxu.safety.severity": p.get("severity", ""),
+                }
+                if capture_content:
+                    finding["metaxu.safety.message"] = p.get("message", "")
                 root.add_event(
                     "safety_finding",
                     timestamp=_epoch_ns(event.timestamp),
-                    attributes={
-                        "metaxu.safety.check": p.get("check", ""),
-                        "metaxu.safety.severity": p.get("severity", ""),
-                        "metaxu.safety.message": p.get("message", ""),
-                    },
+                    attributes=finding,
                 )
 
             elif event.type == EventType.CODING:
@@ -268,19 +291,19 @@ def export_artifact(
                     ),
                     None,
                 )
+                coding = {
+                    "metaxu.coding.valid": bool(validation.get("valid"))
+                    if validation
+                    else True,
+                    "metaxu.coding.terminology_version": (validation or {}).get(
+                        "terminology_version", ""
+                    ),
+                }
+                if capture_content:
+                    coding["metaxu.coding.system"] = str(p.get("system", ""))
+                    coding["metaxu.coding.code"] = str(p.get("code", ""))
                 root.add_event(
-                    "coding",
-                    timestamp=_epoch_ns(event.timestamp),
-                    attributes={
-                        "metaxu.coding.system": str(p.get("system", "")),
-                        "metaxu.coding.code": str(p.get("code", "")),
-                        "metaxu.coding.valid": bool(validation.get("valid"))
-                        if validation
-                        else True,
-                        "metaxu.coding.terminology_version": (validation or {}).get(
-                            "terminology_version", ""
-                        ),
-                    },
+                    "coding", timestamp=_epoch_ns(event.timestamp), attributes=coding
                 )
 
         # Root status reflects the assurance verdict.

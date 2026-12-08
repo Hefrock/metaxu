@@ -40,7 +40,7 @@ from .terminology import (
 )
 from .trust import TrustDimension, TrustEngine
 
-__version__ = "2026.9.10"
+__version__ = "2026.12.8"
 
 __all__ = [
     "ARTIFACT_SCHEMA_VERSION",

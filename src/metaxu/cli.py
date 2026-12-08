@@ -548,7 +548,7 @@ def main(argv: list[str] | None = None) -> int:
     p_otel.add_argument(
         "--capture-content",
         action="store_true",
-        help="include question/answer/claim text in spans (PHI — only for authorized backends)",
+        help="include clinical text, arguments, ids and codes in spans (PHI — only for authorized backends)",
     )
     p_otel.set_defaults(func=cmd_otel)
 
