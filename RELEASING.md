@@ -29,8 +29,8 @@ short-lived OIDC token minted per run.
 1. Make sure `main` is green and the version is bumped in **both**
    `pyproject.toml` and `src/metaxu/__init__.py` (`__version__`) — see
    [ADR 0003](docs/adr/0003-calendar-versioning.md): versions are
-   calendar-dated (`YYYY.M.D`, no leading zeros — `2026.9.10`, not
-   `2026.09.10`; leading zeros get silently stripped by PEP 440
+   calendar-dated (`YYYY.M.D`, no leading zeros — `2026.12.8`, not
+   `2026.12.08`; leading zeros get silently stripped by PEP 440
    normalization, which would desync the built package's version from
    the literal string in `__init__.py` and the git tag). Bump
    `ARTIFACT_SCHEMA_VERSION` in `src/metaxu/artifact.py` to the same
@@ -40,8 +40,8 @@ short-lived OIDC token minted per run.
    `CHANGELOG.md` has an entry for the version.
 2. Tag and push:
    ```bash
-   git tag v2026.9.10        # must match the package version exactly
-   git push origin v2026.9.10
+   git tag v2026.12.8        # must match the package version exactly
+   git push origin v2026.12.8
    ```
 3. The workflow runs: it builds the sdist and wheel, runs `twine check`,
    asserts the tag matches `metaxu.__version__`, and (after any required
