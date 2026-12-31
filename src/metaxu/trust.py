@@ -57,11 +57,14 @@ class TrustEngine:
     ) -> dict[str, dict[str, Any]]:
         dims = {
             "provenance_coverage": self._provenance_coverage(events),
-            "policy_compliance": self._policy_compliance(policy_checks),
             "safety": self._safety(safety_findings),
             "data_completeness": self._completeness(missing_data),
             "data_freshness": self._freshness(provenance),
         }
+        # Omitted when no policy applied: 1.0 would claim compliance
+        # that nothing checked.
+        if any(p.get("triggered") for p in policy_checks):
+            dims["policy_compliance"] = self._policy_compliance(policy_checks)
         # Terminology correctness is only meaningful when codes were used;
         # omit the dimension entirely for interactions with no codings.
         if terminology:
@@ -98,12 +101,6 @@ class TrustEngine:
 
     def _policy_compliance(self, policy_checks: list[dict[str, Any]]) -> TrustDimension:
         triggered = [p for p in policy_checks if p.get("triggered")]
-        if not triggered:
-            return TrustDimension(
-                score=1.0,
-                rationale="No clinical policies were triggered by this interaction.",
-                inputs={"triggered": 0, "passed": 0},
-            )
         passed = sum(1 for p in triggered if p.get("passed"))
         return TrustDimension(
             score=passed / len(triggered),

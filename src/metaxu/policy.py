@@ -37,6 +37,11 @@ This keeps policies decoupled from any particular agent framework —
 instrumented tools simply tag the checks they perform, and structured
 tool results (see ``metaxu.session``) expose their values to ``where``.
 
+A policy that cannot be enforced as written — an unknown key or operator, a
+trigger that can never fire, an empty ``requires`` — raises
+:class:`PolicyError` when it is built. Skipping the part that isn't
+understood would switch the policy off while it still reported a pass.
+
 Policy documents are JSON natively; YAML is supported when ``pyyaml`` is
 installed (``pip install metaxu[yaml]``).
 """
@@ -51,6 +56,29 @@ from typing import Any
 from .events import Event, EventType
 
 _MISSING = object()
+
+
+class PolicyError(ValueError):
+    """A policy document that cannot be enforced as written."""
+
+
+_OPERATORS = frozenset({"eq", "ne", "gt", "gte", "lt", "lte", "in"})
+_REQUIREMENT_KEYS = frozenset({"check", "where", "within_hours", "time_path"})
+_TRIGGER_KEYS = frozenset({"always", "answer_mentions"})
+_POLICY_KEYS = frozenset({"name", "requires", "trigger", "description"})
+
+
+def _reject_unknown(keys: Any, allowed: frozenset[str], where: str) -> None:
+    unknown = sorted(str(k) for k in keys if k not in allowed)
+    if unknown:
+        raise PolicyError(
+            f"{where}: unknown {', '.join(map(repr, unknown))} "
+            f"(expected one of: {', '.join(sorted(allowed))})"
+        )
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 @dataclass
@@ -94,12 +122,35 @@ class Requirement:
     within_hours: float | None = None
     time_path: str | None = None
 
+    def __post_init__(self) -> None:
+        if not _is_text(self.check):
+            raise PolicyError("requirement: 'check' must be a non-empty string")
+        label = f"requirement {self.check!r}"
+        if self.where is not None:
+            _validate_where(self.where, label)
+        if self.within_hours is not None and (
+            isinstance(self.within_hours, bool)
+            or not isinstance(self.within_hours, (int, float))
+            or not self.within_hours > 0
+        ):
+            raise PolicyError(f"{label}: 'within_hours' must be a positive number")
+        if self.time_path is not None:
+            if not _is_text(self.time_path):
+                raise PolicyError(f"{label}: 'time_path' must be a non-empty string")
+            if self.within_hours is None:
+                raise PolicyError(f"{label}: 'time_path' has no effect without 'within_hours'")
+
     @classmethod
     def parse(cls, raw: Any) -> "Requirement":
+        if isinstance(raw, Requirement):
+            return raw
         if isinstance(raw, str):
             return cls(check=raw)
+        if not isinstance(raw, dict):
+            raise PolicyError(f"requirement must be a string or an object, got {raw!r}")
+        _reject_unknown(raw, _REQUIREMENT_KEYS, "requirement")
         return cls(
-            check=raw["check"],
+            check=raw.get("check"),
             where=raw.get("where"),
             within_hours=raw.get("within_hours"),
             time_path=raw.get("time_path"),
@@ -146,7 +197,15 @@ class Policy:
     description: str | None = None
 
     def __post_init__(self) -> None:
-        self.requires = [Requirement.parse(r) for r in self.requires]
+        if not _is_text(self.name):
+            raise PolicyError(f"policy 'name' must be a non-empty string, got {self.name!r}")
+        try:
+            if not isinstance(self.requires, (list, tuple)) or not self.requires:
+                raise PolicyError("'requires' must be a non-empty list")
+            self.requires = [Requirement.parse(r) for r in self.requires]
+            _validate_trigger(self.trigger)
+        except PolicyError as exc:
+            raise PolicyError(f"policy {self.name!r}: {exc}") from None
 
     def is_triggered(self, answer: str | None, events: list[Event]) -> bool:
         if not self.trigger or self.trigger.get("always"):
@@ -208,9 +267,12 @@ class Policy:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Policy":
+        if not isinstance(data, dict):
+            raise PolicyError(f"policy must be an object, got {data!r}")
+        _reject_unknown(data, _POLICY_KEYS, f"policy {data.get('name')!r}")
         return cls(
-            name=data["name"],
-            requires=list(data.get("requires", [])),
+            name=data.get("name"),
+            requires=data.get("requires", []),
             trigger=data.get("trigger", {}),
             description=data.get("description"),
         )
@@ -230,7 +292,10 @@ class PolicyEngine:
 
     @classmethod
     def from_document(cls, document: dict[str, Any]) -> "PolicyEngine":
-        return cls([Policy.from_dict(p) for p in document.get("policies", [])])
+        policies = document.get("policies") if isinstance(document, dict) else None
+        if not isinstance(policies, list):
+            raise PolicyError("policy document must be an object with a 'policies' list")
+        return cls([Policy.from_dict(p) for p in policies])
 
     @classmethod
     def from_file(cls, path: str) -> "PolicyEngine":
@@ -284,6 +349,38 @@ def _lookup(payload: Any, path: str) -> Any:
         if current is _MISSING:
             return _MISSING
     return current
+
+
+def _validate_where(where: Any, label: str) -> None:
+    if not isinstance(where, dict) or not _is_text(where.get("path")):
+        raise PolicyError(f"{label}: 'where' needs a non-empty 'path'")
+    _reject_unknown(where, _OPERATORS | {"path"}, f"{label}: 'where'")
+    if len(where) < 2:
+        raise PolicyError(
+            f"{label}: 'where' needs an operator ({', '.join(sorted(_OPERATORS))})"
+        )
+    if "in" in where and not isinstance(where["in"], (list, tuple, set, frozenset)):
+        raise PolicyError(f"{label}: 'in' takes a list of allowed values")
+
+
+def _validate_trigger(trigger: Any) -> None:
+    if not isinstance(trigger, dict):
+        raise PolicyError("'trigger' must be an object")
+    _reject_unknown(trigger, _TRIGGER_KEYS, "trigger")
+    if not isinstance(trigger.get("always", True), bool):
+        raise PolicyError("trigger 'always' must be true or false")
+    if "answer_mentions" in trigger:
+        mentions = trigger["answer_mentions"]
+        if (
+            not isinstance(mentions, (list, tuple))
+            or not mentions
+            or not all(_is_text(m) for m in mentions)
+        ):
+            raise PolicyError(
+                "trigger 'answer_mentions' must be a non-empty list of non-empty strings"
+            )
+    elif trigger.get("always") is False:
+        raise PolicyError("trigger can never fire; remove the policy to disable it")
 
 
 def _evaluate_where(where: dict[str, Any], payload: dict[str, Any]) -> bool:

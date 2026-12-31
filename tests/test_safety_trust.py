@@ -1,6 +1,6 @@
 """Tests for the safety and trust engines."""
 
-from metaxu import AssuranceSession, ProvenanceRecord
+from metaxu import AssuranceSession, Policy, PolicyEngine, ProvenanceRecord
 from metaxu.events import Event, EventType
 from metaxu.safety import SafetyContext, SafetyEngine
 
@@ -99,7 +99,9 @@ def test_fresh_retrieval_scores_high():
 
 
 def test_no_single_aggregate_score():
-    with AssuranceSession(question="Q?") as session:
+    # policy_compliance is only scored when a policy applied.
+    engine = PolicyEngine([Policy(name="p", requires=["c"])])
+    with AssuranceSession(question="Q?", policy_engine=engine) as session:
         session.set_answer("A")
     scores = session.artifact.trust_scores
     # Multiple named dimensions, each with a rationale; no "overall" key.

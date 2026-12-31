@@ -16,6 +16,21 @@ produced under); all three predate the move to calendar versioning.
 
 ## [Unreleased]
 
+### Fixed
+- **A misspelled policy switched itself off and still reported a pass.**
+  Unknown keys, unknown `where` operators, triggers that can never fire, an
+  empty `requires` and a document with no `policies` list were ignored. They
+  now raise `PolicyError` (a `ValueError`) when the policy is built, and the
+  CLI exits 2 naming the policy. Policy files that loaded before may now be
+  rejected; those policies were not being enforced as written. `metaxu
+  mcp-proxy` refuses to start on such a file, as it already did on invalid JSON.
+- `policy_compliance` was `1.0` when no policy applied. It is now omitted, and
+  `inspect`, `report` and the dashboard say "not checked". The unearned `1.0`
+  in older artifacts is ignored by all three. Code reading
+  `trust_scores["policy_compliance"]` must handle its absence.
+- `drift` flags a policy that fails in the current cohort when it was not
+  checked in the baseline.
+
 ## [2026.12.8]
 
 ### Security

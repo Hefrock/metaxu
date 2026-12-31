@@ -119,8 +119,13 @@ def cmd_inspect(args: argparse.Namespace) -> int:
             print(f"  - {item['item']}{reason}")
 
     print("\nTrust dimensions:")
+    policy_checked = any(check.get("triggered") for check in artifact.policy_checks)
     for name, dim in sorted(artifact.trust_scores.items()):
+        if name == "policy_compliance" and not policy_checked:
+            continue  # artifacts up to 2026.12.8 recorded an unearned 1.0 here
         print(f"  - {name}: {dim['score']:.2f}  {dim['rationale']}")
+    if not policy_checked:
+        print("  - policy_compliance: not checked  No policy applied to this interaction.")
 
     repro = artifact.reproducibility
     if repro:
@@ -396,6 +401,8 @@ def _fmt_args(arguments: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     import signal
 
+    from .policy import PolicyError
+
     if hasattr(signal, "SIGPIPE"):
         # Die quietly when piped into head/less instead of tracebacking.
         signal.signal(signal.SIGPIPE, signal.SIG_DFL)
@@ -553,7 +560,11 @@ def main(argv: list[str] | None = None) -> int:
     p_otel.set_defaults(func=cmd_otel)
 
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except PolicyError as exc:
+        print(f"error: invalid policy file: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":  # pragma: no cover
