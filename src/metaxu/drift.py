@@ -173,14 +173,24 @@ def _behavior_drift(
         )
 
     for name in sorted(set(base_report["policies"]) | set(curr_report["policies"])):
-        behavior["policies"][name] = _rate_delta(
+        base_rate = base_report["policies"].get(name, {}).get("pass_rate")
+        curr_rate = curr_report["policies"].get(name, {}).get("pass_rate")
+        entry = behavior["policies"][name] = _rate_delta(
             f"policy '{name}' pass rate",
-            base_report["policies"].get(name, {}).get("pass_rate"),
-            curr_report["policies"].get(name, {}).get("pass_rate"),
+            base_rate,
+            curr_rate,
             threshold,
             flags,
             higher_is_worse=False,
         )
+        # No baseline means no delta, but a policy failing the first time it
+        # applies is still news.
+        if base_rate is None and curr_rate is not None and 1 - curr_rate >= threshold:
+            entry["flagged"] = True
+            flags.append(
+                f"behavior: policy '{name}' was not checked in the baseline "
+                f"and now passes only {curr_rate:.0%}"
+            )
 
     for name in sorted(set(base_report["tools"]) | set(curr_report["tools"])):
         behavior["tools"][name] = _rate_delta(

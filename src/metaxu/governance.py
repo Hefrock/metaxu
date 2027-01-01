@@ -56,6 +56,7 @@ def aggregate_artifacts(artifacts: list[AssuranceArtifact]) -> dict[str, Any]:
         "integrity": {"verified": 0, "failed": 0},
         "trust": {},
         "policies": {},
+        "policy_not_checked": 0,
         "safety": {
             "findings_by_check": {},
             "findings_by_severity": {},
@@ -107,7 +108,13 @@ def aggregate_artifacts(artifacts: list[AssuranceArtifact]) -> dict[str, Any]:
         integrity_ok = artifact.verify_integrity()
         report["integrity"]["verified" if integrity_ok else "failed"] += 1
 
+        policy_checked = any(check.get("triggered") for check in artifact.policy_checks)
+        if not policy_checked:
+            report["policy_not_checked"] += 1
+
         for dimension, value in artifact.trust_scores.items():
+            if dimension == "policy_compliance" and not policy_checked:
+                continue  # artifacts up to 2026.12.8 recorded an unearned 1.0 here
             score = value.get("score")
             if isinstance(score, (int, float)):
                 trust_scores[dimension].append(float(score))
@@ -264,6 +271,12 @@ def render_text(report: dict[str, Any]) -> str:
                     for req, n in stats["top_unsatisfied_requirements"].items()
                 )
                 lines.append(f"    most unsatisfied: {worst}")
+
+    if report["policy_not_checked"]:
+        lines.append(
+            f"\nNo policy applied to {report['policy_not_checked']} of {count} "
+            "artifact(s): compliance not checked."
+        )
 
     safety = report["safety"]
     lines.append("\nSafety:")

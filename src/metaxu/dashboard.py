@@ -136,6 +136,13 @@ def render_html(report: dict[str, Any], title: str = "Metaxu governance report")
             f'<div class="bars">{_bar_rows(rows, 1.0)}</div>{details_html}</section>'
         )
 
+    if report["policy_not_checked"]:
+        sections.append(
+            '<section><h2>Policy not checked</h2><p class="section-note">'
+            f"No policy applied to {report['policy_not_checked']} of {count} "
+            "artifact(s), so their compliance is unknown.</p></section>"
+        )
+
     # -- Safety findings ----------------------------------------------------
     safety = report["safety"]
     if count:

@@ -18,7 +18,7 @@ from .graph import EvidenceGraph
 from .adapters.mcp import MCPProxy
 from .instrument import assured_tool
 from .merge import merge_artifacts
-from .policy import Policy, PolicyEngine, PolicyResult, Requirement
+from .policy import Policy, PolicyEngine, PolicyError, PolicyResult, Requirement
 from .provenance import ProvenanceRecord, content_hash
 from .replay import (
     VerificationReport,
@@ -56,6 +56,7 @@ __all__ = [
     "MCPProxy",
     "Policy",
     "PolicyEngine",
+    "PolicyError",
     "PolicyResult",
     "ProvenanceRecord",
     "Requirement",

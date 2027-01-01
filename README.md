@@ -297,6 +297,9 @@ Policies are declarative data, shareable across institutions:
 }
 ```
 
+A policy that can't be enforced as written (a misspelled key or operator, a
+trigger that can never fire) raises `PolicyError` instead of quietly passing.
+
 A requirement is a plain string ("this check occurred") or an object with
 conditions: `where` evaluates a dotted path into the matching event's
 payload (`eq`/`ne`/`gt`/`gte`/`lt`/`lte`/`in`), and `within_hours`

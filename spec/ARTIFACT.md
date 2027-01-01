@@ -93,7 +93,10 @@ never used.
 inputs}`. Core structural dimensions produced by the reference SDK:
 
 - `provenance_coverage` — fraction of claims linked to retrieved evidence
-- `policy_compliance` — fraction of triggered policies that passed
+- `policy_compliance` — fraction of triggered policies that passed. Omitted
+  when no policy was triggered: absence means *not checked*, and consumers
+  MUST NOT present it as compliance. Artifacts produced by the reference SDK
+  up to `2026.12.8` recorded `1.0` in that case.
 - `safety` — degraded by warning/critical findings
 - `data_completeness` — degraded by reported missing data
 - `data_freshness` — retrieval age against a configurable horizon
